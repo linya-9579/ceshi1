@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>控制台 - 发送端</title>
+    <!-- 引入 MQTT.js -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <!-- 主卡片 -->
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl p-8 transition-all hover:scale-[1.01]">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-800 tracking-tight">座位控制台</h1>
+            <p class="text-gray-500 mt-2 text-sm">输入学生终端 IP 地址以点亮座位</p>
+        </div>
+
+        <div class="space-y-6">
+            <!-- 输入框组 -->
+            <div class="relative">
+                <label for="ipInput" class="block text-sm font-medium text-gray-700 mb-1">IP 地址</label>
+                <div class="relative">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <!-- 图标 -->
+                        <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                        </svg>
+                    </div>
+                    <input type="text" id="ipInput" 
+                        class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors bg-gray-50 text-gray-900 placeholder-gray-400 text-lg font-mono"
+                        placeholder="例如: 192.168.1.5">
+                </div>
+            </div>
+
+            <!-- 按钮 -->
+            <button onclick="sendIp()" id="sendBtn"
+                class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-lg font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-all active:scale-95">
+                发送点亮指令
+            </button>
+        </div>
+
+        <!-- 状态栏 -->
+        <div class="mt-8 pt-6 border-t border-gray-100 flex items-center justify-center space-x-2">
+            <span class="relative flex h-3 w-3">
+                <span id="pingDot" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-gray-400 opacity-75"></span>
+                <span id="statusDot" class="relative inline-flex rounded-full h-3 w-3 bg-gray-500"></span>
+            </span>
+            <span id="statusText" class="text-sm font-medium text-gray-500">正在连接服务器...</span>
+        </div>
+    </div>
+
+    <script>
+        // 配置
+        const brokerUrl = 'wss://broker.emqx.io:8084/mqtt';
+        const topic = 'canvas/demo/class/48/control'; 
+        let client = null;
+
+        // UI 更新辅助函数
+        function updateStatus(connected, msg) {
+            const text = document.getElementById('statusText');
+            const dot = document.getElementById('statusDot');
+            const ping = document.getElementById('pingDot');
+            
+            text.textContent = msg;
+            if (connected) {
+                text.className = "text-sm font-medium text-green-600";
+                dot.className = "relative inline-flex rounded-full h-3 w-3 bg-green-500";
+                ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75";
+            } else {
+                text.className = "text-sm font-medium text-red-500";
+                dot.className = "relative inline-flex rounded-full h-3 w-3 bg-red-500";
+                ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75";
+            }
+        }
+
+        // MQTT 连接
+        function connect() {
+            const clientId = 'sender_' + Math.random().toString(16).substr(2, 8);
+            client = mqtt.connect(brokerUrl, { clientId, clean: true });
+
+            client.on('connect', () => {
+                updateStatus(true, "服务器已连接");
+            });
+            client.on('error', (err) => {
+                updateStatus(false, "连接错误");
+                console.error(err);
+            });
+            client.on('offline', () => {
+                updateStatus(false, "连接断开");
+            });
+        }
+
+        // 发送逻辑
+        function sendIp() {
+            const input = document.getElementById('ipInput');
+            const ip = input.value.trim();
+            const btn = document.getElementById('sendBtn');
+
+            if (!client || !client.connected) {
+                alert("请等待服务器连接");
+                return;
+            }
+            if (!ip) {
+                input.focus();
+                input.classList.add('ring-2', 'ring-red-500');
+                setTimeout(() => input.classList.remove('ring-2', 'ring-red-500'), 1000);
+                return;
+            }
+
+            client.publish(topic, ip, (err) => {
+                if (!err) {
+                    console.log('Published:', ip);
+                    // 按钮成功动画
+                    const originalText = btn.textContent;
+                    btn.textContent = "发送成功 ✓";
+                    btn.classList.replace('bg-blue-600', 'bg-green-600');
+                    btn.classList.replace('hover:bg-blue-700', 'hover:bg-green-700');
+                    
+                    setTimeout(() => {
+                        btn.textContent = originalText;
+                        btn.classList.replace('bg-green-600', 'bg-blue-600');
+                        btn.classList.replace('hover:bg-green-700', 'hover:bg-blue-700');
+                    }, 1500);
+                }
+            });
+        }
+
+        window.onload = connect;
+    </script>
+</body>
+</html>
